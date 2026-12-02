@@ -60,6 +60,8 @@ class MovieApp:
         self.db = None
         self.current_movies = []
         self.search_results = []
+        self.watchlist = []
+        self.selected_movie = None
         self.admin_selection = None
         self.selected_genre = "All"
 
@@ -425,8 +427,8 @@ class MovieApp:
 
         self._make_btn(
             right_panel,
-            "+ Add to TXT Watchlist",
-            self.export_watchlist,
+            "+ Add Selected to Watchlist",
+            self.add_selected_to_watchlist,
             bg=ACCENT,
             fg="white",
             pady=10,
@@ -471,6 +473,7 @@ class MovieApp:
     def _show_details(self, movie):
         if not movie:
             return
+        self.selected_movie = movie
         is_pick = movie.rating >= 8.5
         self.lbl_detail_badge.config(
             text="EDITOR'S PICK" if is_pick else movie.genre.upper(),
@@ -500,15 +503,39 @@ class MovieApp:
         self._show_details(pick)
         self.lbl_showing.config(text="Random pick from database")
 
-    def export_watchlist(self):
-        if not self.current_movies:
-            messagebox.showwarning("Empty List", "No movies available to export.")
+    def add_selected_to_watchlist(self):
+        """Add the currently selected movie to the in-memory watchlist."""
+        movie = getattr(self, "selected_movie", None)
+        if not movie:
+            messagebox.showwarning("Select Movie", "Please select a movie first.")
             return
+
+        if any(item.movie_id == movie.movie_id for item in self.watchlist):
+            messagebox.showinfo(
+                "Already Added",
+                f"'{movie.title}' is already in your watchlist."
+            )
+            return
+
+        self.watchlist.append(movie)
+        messagebox.showinfo(
+            "Added to Watchlist",
+            f"'{movie.title}' has been added to your watchlist."
+        )
+
+    def export_watchlist(self):
+        if not self.watchlist:
+            messagebox.showwarning(
+                "Empty Watchlist",
+                "Your watchlist is empty. Add some movies before exporting."
+            )
+            return
+
         filename = "watchlist.txt"
         try:
             with open(filename, "w", encoding="utf-8") as file:
                 file.write("=== CINEMATCH WATCHLIST ===\n\n")
-                for m in self.current_movies:
+                for m in self.watchlist:
                     file.write(
                         f"{m.title} ({m.release_year}) | {m.genre} | Rating: {m.rating:.1f}\n"
                     )
@@ -517,7 +544,7 @@ class MovieApp:
         else:
             messagebox.showinfo(
                 "Exported",
-                f"Saved {len(self.current_movies)} movie(s) to '{filename}'."
+                f"Saved {len(self.watchlist)} movie(s) to '{filename}'."
             )
 
     def _build_search_view(self, parent):
@@ -550,30 +577,112 @@ class MovieApp:
 
         self._make_btn(bar, "Search", self.do_search, bg=ACCENT, fg="white").pack(side="left")
         self._make_btn(bar, "Clear", self.clear_search).pack(side="left", padx=8)
+        self._make_btn(
+            bar, "Export Watchlist (.txt)", self.export_watchlist,
+            bg=PURPLE_BUTTON_BG, fg=EXPORT_FG, hover=PURPLE_BUTTON_HOVER
+        ).pack(side="left", padx=(4, 0))
 
-        card = tk.Frame(
-            parent,
+        # Search results and movie details use the same two-column layout
+        # as the Discover page. Selecting a result updates the detail panel.
+        split = tk.Frame(parent, bg=BG_WINDOW)
+        split.pack(fill="both", expand=True)
+
+        left_panel = tk.Frame(
+            split,
             bg=BG_CARD,
             highlightbackground=BORDER_COLOR,
             highlightthickness=1,
             padx=14,
             pady=14,
         )
-        card.pack(fill="both", expand=True)
+        left_panel.pack(side="left", fill="both", expand=True, padx=(0, 14))
+
+        tk.Label(
+            left_panel, text="SEARCH RESULTS", bg=BG_CARD, fg=TEXT_MUTED,
+            font=("Segoe UI", 9, "bold")
+        ).pack(anchor="w", pady=(0, 8))
 
         self.search_listbox = tk.Listbox(
-            card,
+            left_panel,
             bg=BG_CARD,
             fg=TEXT_MAIN,
             selectbackground=ACCENT,
             selectforeground="white",
             relief="flat",
+            bd=0,
             font=("Segoe UI", 11),
             activestyle="none",
             highlightthickness=0,
         )
         self.search_listbox.pack(fill="both", expand=True)
         self.search_listbox.bind("<<ListboxSelect>>", self._on_search_selected)
+
+        right_panel = tk.Frame(
+            split,
+            bg=BG_CARD,
+            highlightbackground=BORDER_COLOR,
+            highlightthickness=1,
+            width=360,
+            padx=16,
+            pady=16,
+        )
+        right_panel.pack(side="right", fill="y")
+        right_panel.pack_propagate(False)
+
+        banner = tk.Frame(right_panel, bg=BG_BANNER, padx=16, pady=16)
+        banner.pack(fill="x", pady=(0, 12))
+
+        self.lbl_search_detail_badge = tk.Label(
+            banner, text="MOVIE DETAILS", bg=ACCENT, fg="white",
+            font=("Segoe UI", 8, "bold"), padx=8, pady=3
+        )
+        self.lbl_search_detail_badge.pack(anchor="w", pady=(0, 18))
+
+        self.lbl_search_detail_title = tk.Label(
+            banner, text="Select a Movie", bg=BG_BANNER, fg="white",
+            font=("Segoe UI", 17, "bold"), wraplength=300, justify="left"
+        )
+        self.lbl_search_detail_title.pack(anchor="w")
+
+        self.lbl_search_detail_meta = tk.Label(
+            banner, text="Year  •  Genre", bg=BG_BANNER, fg=BANNER_SUB,
+            font=("Segoe UI", 9)
+        )
+        self.lbl_search_detail_meta.pack(anchor="w", pady=(4, 0))
+
+        rating_bar = tk.Frame(right_panel, bg=BG_SIDEBAR, padx=14, pady=10)
+        rating_bar.pack(fill="x", pady=(0, 14))
+        self.lbl_search_detail_rating = tk.Label(
+            rating_bar, text="IMDb Rating:  ★ -- / 10", bg=BG_SIDEBAR,
+            fg=GOLD, font=("Segoe UI", 10, "bold")
+        )
+        self.lbl_search_detail_rating.pack(anchor="w")
+
+        tk.Label(
+            right_panel, text="SYNOPSIS", bg=BG_CARD, fg=ACCENT_SOFT,
+            font=("Segoe UI", 9, "bold")
+        ).pack(anchor="w", pady=(0, 6))
+
+        self.lbl_search_detail_synopsis = tk.Label(
+            right_panel,
+            text="Select a movie from the search results to view its synopsis.",
+            bg=BG_CARD,
+            fg=TEXT_MAIN,
+            font=("Segoe UI", 10),
+            wraplength=320,
+            justify="left",
+            anchor="nw",
+        )
+        self.lbl_search_detail_synopsis.pack(fill="both", expand=True, anchor="nw")
+
+        self._make_btn(
+            right_panel,
+            "+ Add to Watchlist",
+            self.add_selected_to_watchlist,
+            bg=ACCENT,
+            fg="white",
+            pady=10,
+        ).pack(fill="x", side="bottom")
 
         self.lbl_search_status = tk.Label(
             parent, text="Enter a movie title to begin.", bg=BG_WINDOW,
@@ -591,28 +700,61 @@ class MovieApp:
         try:
             self.search_results = self.db.search_movies(keyword)
             self._fill_listbox(self.search_listbox, self.search_results)
+            self.selected_movie = None
+            self._reset_search_details()
+
             if self.search_results:
                 self.lbl_search_status.config(
-                    text=f"Found {len(self.search_results)} matching movie(s)."
+                    text=f"Found {len(self.search_results)} matching movie(s). Select one to view details."
                 )
+                self.search_listbox.selection_set(0)
+                self._show_search_details(self.search_results[0])
             else:
                 self.lbl_search_status.config(text="No matching movies found.")
         except Exception as err:
             messagebox.showerror("Search Error", str(err))
 
+    def _reset_search_details(self):
+        self.lbl_search_detail_badge.config(text="MOVIE DETAILS", bg=ACCENT)
+        self.lbl_search_detail_title.config(text="Select a Movie")
+        self.lbl_search_detail_meta.config(text="Year  •  Genre")
+        self.lbl_search_detail_rating.config(text="IMDb Rating:  ★ -- / 10")
+        self.lbl_search_detail_synopsis.config(
+            text="Select a movie from the search results to view its synopsis."
+        )
+
+    def _show_search_details(self, movie):
+        if not movie:
+            return
+        self.selected_movie = movie
+        is_pick = movie.rating >= 8.5
+        self.lbl_search_detail_badge.config(
+            text="EDITOR'S PICK" if is_pick else movie.genre.upper(),
+            bg=ACCENT if is_pick else "#4C1D95",
+        )
+        self.lbl_search_detail_title.config(
+            text=movie.title.upper() if is_pick else movie.title
+        )
+        self.lbl_search_detail_meta.config(
+            text=f"{movie.release_year}  •  {movie.genre}"
+        )
+        self.lbl_search_detail_rating.config(
+            text=f"IMDb Rating:  ★ {movie.rating:.1f} / 10"
+        )
+        self.lbl_search_detail_synopsis.config(text=movie.synopsis)
+
     def clear_search(self):
         self.search_query.set("")
         self.search_listbox.delete(0, tk.END)
+        self.search_results = []
+        self.selected_movie = None
+        self._reset_search_details()
         self.lbl_search_status.config(text="Enter a movie title to begin.")
 
     def _on_search_selected(self, _event=None):
         sel = self.search_listbox.curselection()
         if sel and sel[0] < len(self.search_results):
-            m = self.search_results[sel[0]]
-            messagebox.showinfo(
-                f"{m.title} ({m.release_year})",
-                f"Genre: {m.genre}\nRating: ★ {m.rating:.1f} / 10\n\n{m.synopsis}"
-            )
+            self._show_search_details(self.search_results[sel[0]])
 
     def _build_admin_view(self, parent):
         tk.Label(
