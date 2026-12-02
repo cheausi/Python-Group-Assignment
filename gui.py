@@ -14,8 +14,15 @@ BORDER_COLOR = "#26334D"
 
 ACCENT = "#7C3AED"
 ACCENT_HOVER = "#6D28D9"
-ACCENT_SOFT = "#A78BFA"
-BANNER_SUB = "#DDD6FE"
+ACCENT_SOFT = "#C4B5FD"
+BANNER_SUB = "#A78BFA"
+PILL_BG = "#35245C"
+PILL_FG = "#C4B5FD"
+PILL_HOVER = "#5B3B91"
+LAVENDER_BG = "#8B6FE8"
+LAVENDER_FG = "#24143F"
+PURPLE_BUTTON_BG = "#4C1D95"
+PURPLE_BUTTON_HOVER = "#6D28D9"
 GOLD = "#F59E0B"
 GOLD_BG = "#292114"
 EMERALD = "#10B981"
@@ -99,14 +106,13 @@ class MovieApp:
     def _make_btn(self, parent, text, command, bg=BG_ROW, fg=TEXT_MAIN,
                   hover=None, padx=14, pady=8, font=("Segoe UI", 10, "bold")):
         hover_color = hover or (ACCENT_HOVER if bg == ACCENT else "#28354E")
-        btn = tk.Button(
+        # A Label styled as a button avoids macOS Aqua's white native button
+        # appearance, which can override Tkinter button background colours.
+        btn = tk.Label(
             parent,
             text=text,
-            command=command,
             bg=bg,
             fg=fg,
-            activebackground=hover_color,
-            activeforeground=fg,
             relief="flat",
             bd=0,
             padx=padx,
@@ -116,6 +122,7 @@ class MovieApp:
         )
         btn.bind("<Enter>", lambda _e: btn.config(bg=hover_color))
         btn.bind("<Leave>", lambda _e: btn.config(bg=bg))
+        btn.bind("<Button-1>", lambda _e: command())
         return btn
 
     def _build_shell(self):
@@ -174,14 +181,13 @@ class MovieApp:
             ("admin", "Admin Database (CRUD)"),
         ]
         for key, label in menus:
-            btn = tk.Button(
+            # Custom clickable Label prevents native OS button styling from
+            # forcing the sidebar navigation backgrounds to white.
+            btn = tk.Label(
                 parent,
                 text=label,
-                command=lambda k=key: self.switch_view(k),
                 bg=BG_SIDEBAR,
                 fg=TEXT_MUTED,
-                activebackground=ACCENT,
-                activeforeground="white",
                 relief="flat",
                 bd=0,
                 anchor="w",
@@ -190,6 +196,13 @@ class MovieApp:
                 font=("Segoe UI", 10, "bold"),
                 cursor="hand2",
             )
+            btn.bind("<Enter>", lambda _e, w=btn, k=key: w.config(
+                bg=ACCENT_HOVER if self.current_view != k else ACCENT
+            ))
+            btn.bind("<Leave>", lambda _e, w=btn, k=key: w.config(
+                bg=ACCENT if self.current_view == k else BG_SIDEBAR
+            ))
+            btn.bind("<Button-1>", lambda _e, k=key: self.switch_view(k))
             btn.pack(fill="x", padx=14, pady=4)
             self.nav_items[key] = btn
 
@@ -237,6 +250,7 @@ class MovieApp:
         ).pack(fill="x")
 
     def switch_view(self, view_key):
+        self.current_view = view_key
         for key, frame in self.views.items():
             if key == view_key:
                 frame.pack(fill="both", expand=True, padx=26, pady=22)
@@ -273,14 +287,12 @@ class MovieApp:
         pills = tk.Frame(parent, bg=BG_WINDOW)
         pills.pack(fill="x", pady=(0, 12))
         for g in GENRES:
-            pill = tk.Button(
+            # Use a Label for reliable custom banner backgrounds on macOS.
+            pill = tk.Label(
                 pills,
                 text=g,
-                command=lambda genre=g: self.select_genre(genre),
-                bg=BG_CARD,
+                bg=PILL_BG,
                 fg=TEXT_MUTED,
-                activebackground=ACCENT,
-                activeforeground="white",
                 relief="flat",
                 bd=0,
                 padx=12,
@@ -288,6 +300,11 @@ class MovieApp:
                 font=("Segoe UI", 9, "bold"),
                 cursor="hand2",
             )
+            pill.bind("<Enter>", lambda _e, w=pill: w.config(bg=PILL_HOVER))
+            pill.bind("<Leave>", lambda _e, w=pill, genre=g: w.config(
+                bg=ACCENT if self.selected_genre == genre else PILL_BG
+            ))
+            pill.bind("<Button-1>", lambda _e, genre=g: self.select_genre(genre))
             pill.pack(side="left", padx=(0, 7))
             self.genre_pills[g] = pill
 
@@ -301,11 +318,11 @@ class MovieApp:
         ).pack(side="left")
         self._make_btn(
             actions, "Surprise Me", self.surprise_movie,
-            bg=BG_ROW, fg=TEXT_MAIN
+            bg=LAVENDER_BG, fg=TEXT_MAIN, hover="#A78BFA"
         ).pack(side="left", padx=9)
         self._make_btn(
             actions, "Export Watchlist (.txt)", self.export_watchlist,
-            bg=EXPORT_BG, fg=EXPORT_FG, hover="#047857"
+            bg=PURPLE_BUTTON_BG, fg=EXPORT_FG, hover=PURPLE_BUTTON_HOVER
         ).pack(side="left")
 
         self.lbl_showing = tk.Label(
@@ -421,7 +438,7 @@ class MovieApp:
             if g == genre:
                 pill.config(bg=ACCENT, fg="white")
             else:
-                pill.config(bg=BG_CARD, fg=TEXT_MUTED)
+                pill.config(bg=PILL_BG, fg=TEXT_MUTED)
 
         if not self.db:
             return
